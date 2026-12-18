@@ -1,0 +1,299 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Hub Nepal</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f3f6fc;color:#17233d}
+header{background:#102b55;color:white;padding:22px 16px;text-align:center}
+header h1{margin:0;font-size:25px}
+header p{margin:8px 0 0;color:#d5e4ff}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;background:white;padding:12px}
+button{border:0;border-radius:9px;padding:11px 15px;background:#1769e0;color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#e7efff;color:#164c9c}
+main{max-width:900px;margin:auto;padding:16px}
+.panel{background:white;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 3px 14px #142d5010}
+input,select,textarea{width:100%;padding:12px;margin:7px 0 13px;border:1px solid #ccd5e3;border-radius:8px;font-size:15px}
+textarea{min-height:130px;resize:vertical}
+label{font-weight:bold;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.classbtn{background:#eaf1ff;color:#174a91;padding:18px 8px}
+.card{border:1px solid #e0e7f0;padding:14px;border-radius:11px;margin:12px 0;background:#fff}
+.card h3{margin:5px 0 10px;color:#164c9c}
+.meta{font-size:12px;color:#66758b;margin-bottom:10px}
+.content{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere}
+.hidden{display:none}
+#status{font-size:14px;color:#1769e0}
+footer{text-align:center;padding:25px;color:#68768c}
+</style>
+</head>
+<body>
+
+<header>
+<h1>📚 Student Hub Nepal</h1>
+<p>Learn • Explore • Succeed</p>
+</header>
+
+<nav>
+<button onclick="showHome()">Home</button>
+<button onclick="showAdmin()">Admin Login</button>
+<button class="secondary" onclick="loadMaterials()">Refresh</button>
+</nav>
+
+<main>
+<section id="home">
+<div class="panel">
+<h2>Welcome Students 👋</h2>
+<p>Find notes, questions and exam preparation materials.</p>
+<input id="search" placeholder="Search notes, chapter or subject..." oninput="renderMaterials()">
+<div class="grid" id="classes"></div>
+</div>
+
+<div class="panel">
+<h2>Study Materials</h2>
+<div class="grid">
+<select id="filterClass" onchange="renderMaterials()">
+<option value="">All Classes</option>
+</select>
+<select id="filterType" onchange="renderMaterials()">
+<option value="">All Materials</option>
+<option>Notes</option>
+<option>Question & Answer</option>
+<option>Important Questions</option>
+<option>Exam Preparation</option>
+</select>
+</div>
+<div id="materials">Loading materials...</div>
+</div>
+</section>
+
+<section id="admin" class="hidden">
+<div class="panel" id="loginBox">
+<h2>🔐 Admin Login</h2>
+<label>Email</label>
+<input id="email" type="email" placeholder="Admin email">
+<label>Password</label>
+<input id="password" type="password" placeholder="Admin password">
+<button onclick="login()">Login</button>
+<p id="loginStatus"></p>
+</div>
+
+<div class="panel hidden" id="dashboard">
+<h2>Admin Dashboard</h2>
+<p>Welcome, Admin! You can publish study materials.</p>
+<button class="secondary" onclick="logout()">Logout</button>
+<hr>
+<h3>➕ Add Study Material</h3>
+
+<label>Class</label>
+<select id="postClass"></select>
+
+<label>Subject</label>
+<input id="subject" placeholder="Example: English, Science, Mathematics">
+
+<label>Chapter</label>
+<input id="chapter" placeholder="Chapter name or number">
+
+<label>Material Type</label>
+<select id="type">
+<option>Notes</option>
+<option>Question & Answer</option>
+<option>Important Questions</option>
+<option>Exam Preparation</option>
+</select>
+
+<label>Language</label>
+<select id="language">
+<option>English</option>
+<option>Nepali</option>
+<option>Both</option>
+</select>
+
+<label>Title</label>
+<input id="title" placeholder="Material title">
+
+<label>Content</label>
+<textarea id="content" placeholder="Write your notes or questions and answers here..."></textarea>
+
+<button onclick="publish()">Publish Material</button>
+<p id="postStatus"></p>
+</div>
+</section>
+</main>
+
+<footer>
+© 2026 Student Hub Nepal • Learn Today, Lead Tomorrow
+</footer>
+
+<script type="module">
+import {initializeApp} from
+"https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+
+import {
+getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged
+} from
+"https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+import {
+getFirestore,collection,addDoc,getDocs,query,orderBy,serverTimestamp
+} from
+"https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+const firebaseConfig={
+apiKey:"AIzaSyBdxoawv0f5N2iMBUtdqebHtF9PBgck4rs",
+authDomain:"studenthubnepal-17a27.firebaseapp.com",
+projectId:"studenthubnepal-17a27",
+storageBucket:"studenthubnepal-17a27.firebasestorage.app",
+messagingSenderId:"832080176212",
+appId:"1:832080176212:web:f1fda1599c95139a0b39c1",
+measurementId:"G-FHRVS9WRHX"
+};
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const db=getFirestore(app);
+
+let allMaterials=[];
+let selectedClass="";
+
+const classes=document.getElementById("classes");
+const filterClass=document.getElementById("filterClass");
+const postClass=document.getElementById("postClass");
+
+for(let i=1;i<=12;i++){
+let a=document.createElement("button");
+a.className="classbtn";
+a.textContent="Class "+i;
+a.onclick=()=>{selectedClass=String(i);filterClass.value=String(i);renderMaterials()};
+classes.appendChild(a);
+
+for(const select of [filterClass,postClass]){
+let op=document.createElement("option");
+op.value=String(i);
+op.textContent="Class "+i;
+select.appendChild(op);
+}
+}
+
+window.showHome=()=>{
+document.getElementById("home").classList.remove("hidden");
+document.getElementById("admin").classList.add("hidden");
+};
+
+window.showAdmin=()=>{
+document.getElementById("home").classList.add("hidden");
+document.getElementById("admin").classList.remove("hidden");
+};
+
+window.login=async()=>{
+const email=document.getElementById("email").value.trim();
+const password=document.getElementById("password").value;
+const status=document.getElementById("loginStatus");
+status.textContent="Signing in...";
+try{
+await signInWithEmailAndPassword(auth,email,password);
+status.textContent="Login successful!";
+}catch(e){
+status.textContent="Login failed: "+e.message;
+}
+};
+
+window.logout=async()=>{
+await signOut(auth);
+};
+
+onAuthStateChanged(auth,user=>{
+document.getElementById("loginBox").classList.toggle("hidden",!!user);
+document.getElementById("dashboard").classList.toggle("hidden",!user);
+});
+
+window.publish=async()=>{
+const status=document.getElementById("postStatus");
+const user=auth.currentUser;
+if(!user){status.textContent="Please login first.";return;}
+
+const data={
+class:Number(postClass.value),
+subject:document.getElementById("subject").value.trim(),
+chapter:document.getElementById("chapter").value.trim(),
+type:document.getElementById("type").value,
+language:document.getElementById("language").value,
+title:document.getElementById("title").value.trim(),
+content:document.getElementById("content").value.trim(),
+createdAt:serverTimestamp()
+};
+
+if(!data.subject||!data.chapter||!data.title||!data.content){
+status.textContent="Please fill in all fields.";
+return;
+}
+
+status.textContent="Publishing...";
+try{
+await addDoc(collection(db,"materials"),data);
+status.textContent="Published successfully! ✅";
+document.getElementById("subject").value="";
+document.getElementById("chapter").value="";
+document.getElementById("title").value="";
+document.getElementById("content").value="";
+await loadMaterials();
+}catch(e){
+status.textContent="Error: "+e.message;
+}
+};
+
+window.loadMaterials=async()=>{
+const box=document.getElementById("materials");
+box.textContent="Loading...";
+try{
+const q=query(collection(db,"materials"),orderBy("createdAt","desc"));
+const snap=await getDocs(q);
+allMaterials=snap.docs.map(d=>({id:d.id,...d.data()}));
+renderMaterials();
+}catch(e){
+box.textContent="Could not load materials: "+e.message;
+}
+};
+
+window.renderMaterials=()=>{
+const box=document.getElementById("materials");
+box.innerHTML="";
+const search=document.getElementById("search").value.toLowerCase();
+const cls=filterClass.value;
+const type=document.getElementById("filterType").value;
+
+const list=allMaterials.filter(m=>
+(!cls||String(m.class)===cls)&&
+(!type||m.type===type)&&
+[m.title,m.subject,m.chapter,m.content].join(" ").toLowerCase().includes(search)
+);
+
+if(!list.length){
+box.textContent="No materials found. Please check again later.";
+return;
+}
+
+list.forEach(m=>{
+const card=document.createElement("article");
+card.className="card";
+const heading=document.createElement("h3");
+heading.textContent=m.title||"Untitled";
+const meta=document.createElement("div");
+meta.className="meta";
+meta.textContent="Class "+m.class+" • "+m.subject+" • "+m.chapter+" • "+m.type+" • "+m.language;
+const content=document.createElement("div");
+content.className="content";
+content.textContent=m.content||"";
+card.append(heading,meta,content);
+box.appendChild(card);
+});
+};
+
+showHome();
+loadMaterials();
+</script>
+</body>
+</html>
